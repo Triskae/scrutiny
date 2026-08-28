@@ -181,7 +181,7 @@ func computeSingleContribution(
 	if hasLatest {
 		severity := replacementRiskSeverity(latest, w.AttributeID, profile)
 		contrib.Score = math.Round(severity*w.Weight*100) / 100
-		contrib.Value = latest.GetTransformedValue()
+		contrib.Value = replacementRiskDisplayValue(latest, w.AttributeID)
 	}
 
 	if hasLatest && oldestAttrs != nil {
@@ -316,15 +316,32 @@ func replacementRiskSeverity(attr measurements.SmartAttribute, attributeID strin
 // by raw value because any non-zero count is a surface degradation signal,
 // regardless of whether the drive's internal threshold has been crossed.
 func ataAttributeSeverity(a *measurements.SmartAtaAttribute, id string, profile *thresholds.ConsumerDriveProfile) float64 {
-	switch id {
+	if isAtaRawCounter(id) {
+		return counterSeverityWithProfile(a.RawValue, profile, id)
+	}
+	return attributeStatusSeverity(a.GetStatus())
+}
+
+// replacementRiskDisplayValue returns the value used to determine the
+// attribute's replacement risk. ATA degradation counters are scored from their
+// raw values; other attributes retain their normalized display value.
+func replacementRiskDisplayValue(attr measurements.SmartAttribute, attributeID string) int64 {
+	if ata, ok := attr.(*measurements.SmartAtaAttribute); ok && isAtaRawCounter(attributeID) {
+		return ata.RawValue
+	}
+	return attr.GetTransformedValue()
+}
+
+func isAtaRawCounter(attributeID string) bool {
+	switch attributeID {
 	case "5", // Reallocated Sector Count
+		"10",  // Spin Retry Count
 		"196", // Reallocated Event Count
 		"197", // Current Pending Sector Count
-		"198", // Offline Uncorrectable
-		"10":  // Spin Retry Count
-		return counterSeverityWithProfile(a.RawValue, profile, id)
+		"198": // Offline Uncorrectable
+		return true
 	default:
-		return attributeStatusSeverity(a.GetStatus())
+		return false
 	}
 }
 

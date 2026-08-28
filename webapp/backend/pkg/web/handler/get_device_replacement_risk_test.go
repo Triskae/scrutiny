@@ -71,6 +71,36 @@ func TestComputeRiskContributions_FallbackWithoutProfile(t *testing.T) {
 	require.Equal(t, 0.0, totalTrendBonus)
 }
 
+func TestComputeRiskContributions_DisplaysRawATAValueUsedForScoring(t *testing.T) {
+	weights := []thresholds.ReplacementRiskWeight{
+		{AttributeID: "5", DisplayName: "Reallocated Sector Count", Weight: 25},
+	}
+	latest := map[string]measurements.SmartAttribute{
+		"5": &measurements.SmartAtaAttribute{RawValue: 1088, TransformedValue: 0},
+	}
+
+	contributions, totalScore, _ := computeRiskContributions(weights, latest, nil, nil)
+
+	require.Len(t, contributions, 1)
+	require.Equal(t, int64(1088), contributions[0].Value)
+	require.Equal(t, 25.0, contributions[0].Score)
+	require.Equal(t, 25.0, totalScore)
+}
+
+func TestComputeRiskContributions_RetainsTransformedValueForOtherAttributes(t *testing.T) {
+	weights := []thresholds.ReplacementRiskWeight{
+		{AttributeID: "194", DisplayName: "Temperature", Weight: 5},
+	}
+	latest := map[string]measurements.SmartAttribute{
+		"194": &measurements.SmartAtaAttribute{RawValue: 257698889768, TransformedValue: 40},
+	}
+
+	contributions, _, _ := computeRiskContributions(weights, latest, nil, nil)
+
+	require.Len(t, contributions, 1)
+	require.Equal(t, int64(40), contributions[0].Value)
+}
+
 func TestWD102KRYZProfileReplacementRiskBoundaries(t *testing.T) {
 	profile, ok := thresholds.LookupConsumerDriveProfile("ATA", "", "WDC WD102KRYZ-01A5AB0")
 	require.True(t, ok)
@@ -112,6 +142,7 @@ func TestWD102KRYZProfileReplacementRiskBoundaries(t *testing.T) {
 
 				expectedScore := testCase.severities[index] * weight.Weight
 				require.Len(t, contributions, 1)
+				require.Equal(t, value, contributions[0].Value)
 				require.Equal(t, expectedScore, contributions[0].Score)
 				require.Equal(t, expectedScore, totalScore)
 				require.Zero(t, totalTrendBonus)
